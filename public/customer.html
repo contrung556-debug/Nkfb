@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cấu hình key — FBQuick</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, system-ui, sans-serif; max-width: 520px; margin: 24px auto; padding: 0 16px; }
+  .row { display: flex; gap: 8px; margin-bottom: 14px; }
+  label { display: block; font-size: 13px; margin: 10px 0 4px; }
+  input[type=number] { width: 100%; padding: 8px; font-size: 14px; }
+  input[type=text] { flex: 1; padding: 8px; font-size: 14px; }
+  .chk { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  button { padding: 10px 16px; font-size: 14px; cursor: pointer; }
+  #status { font-size: 13px; margin-top: 8px; }
+  #form { display: none; }
+</style>
+</head>
+<body>
+<h2>Cấu hình key FBQuick</h2>
+<div class="row">
+  <input id="key" type="text" placeholder="Nhập key của bạn (vd: ABCD-1234-EFGH)">
+  <button onclick="loadKey()">Tải</button>
+</div>
+<div id="status"></div>
+
+<div id="form">
+  <label>Chờ tối thiểu giữa các lần cuộn (giây)</label>
+  <input id="min" type="number" step="0.5">
+  <label>Chờ tối đa (giây)</label>
+  <input id="max" type="number" step="0.5">
+  <label>Xác suất tự Like (%)</label>
+  <input id="chance" type="number">
+  <label>Giới hạn Like / ngày</label>
+  <input id="limit" type="number">
+  <label>Giới hạn kết bạn / ngày</label>
+  <input id="friendLimit" type="number">
+  <label>Giới hạn tham gia nhóm / ngày</label>
+  <input id="groupLimit" type="number">
+  <label>Tốc độ video (0.5 – 2)</label>
+  <input id="speed" type="number" step="0.25">
+  <div class="chk"><input id="hideSponsored" type="checkbox"><label style="margin:0">Ẩn bài tài trợ/gợi ý</label></div>
+  <div class="chk"><input id="reelsWait" type="checkbox"><label style="margin:0">Reels: chờ hết video rồi lướt</label></div>
+  <div class="chk"><input id="friendBtn" type="checkbox"><label style="margin:0">Hiện nút kết bạn nổi</label></div>
+  <div class="chk"><input id="groupBtn" type="checkbox"><label style="margin:0">Hiện nút tham gia nhóm nổi</label></div>
+  <button onclick="save()">Lưu cấu hình</button>
+</div>
+
+<script>
+let KEY = '';
+async function loadKey() {
+  KEY = document.getElementById('key').value.trim();
+  const st = document.getElementById('status');
+  if (!KEY) return;
+  const r = await fetch('/api/customer-config?key=' + encodeURIComponent(KEY)).then(x => x.json());
+  if (!r.ok) { st.textContent = r.reason; document.getElementById('form').style.display = 'none'; return; }
+  st.textContent = r.revoked ? 'Key đã bị khoá — liên hệ người cấp key.'
+    : (r.expiresAt ? 'Hạn dùng: ' + new Date(r.expiresAt).toLocaleDateString('vi-VN') : 'Vô hạn');
+  document.getElementById('form').style.display = r.revoked ? 'none' : 'block';
+  const c = r.config;
+  for (const k of ['min','max','chance','limit','friendLimit','groupLimit','speed']) document.getElementById(k).value = c[k];
+  for (const k of ['hideSponsored','reelsWait','friendBtn','groupBtn']) document.getElementById(k).checked = !!c[k];
+}
+async function save() {
+  const config = {};
+  for (const k of ['min','max','chance','limit','friendLimit','groupLimit','speed']) config[k] = Number(document.getElementById(k).value);
+  for (const k of ['hideSponsored','reelsWait','friendBtn','groupBtn']) config[k] = document.getElementById(k).checked;
+  const r = await fetch('/api/customer-config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: KEY, config }),
+  }).then(x => x.json());
+  document.getElementById('status').textContent = r.ok ? 'Đã lưu.' : r.reason;
+}
+</script>
+</body>
+</html>

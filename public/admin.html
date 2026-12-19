@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý key — FBQuick</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, system-ui, sans-serif; max-width: 920px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #8884; vertical-align: top; }
+  input, button { font-size: 14px; padding: 6px 8px; }
+  button { cursor: pointer; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tag { padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+  .ok { background: #1a7f371a; color: #1a7f37; }
+  .bad { background: #cf222e1a; color: #cf222e; }
+  code { font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Quản lý key FBQuick</h1>
+
+<div class="row">
+  <input id="pw" type="password" placeholder="Mật khẩu admin" style="flex:1">
+  <button onclick="login()">Đăng nhập</button>
+</div>
+
+<div id="app" style="display:none">
+  <div class="row">
+    <input id="newLabel" placeholder="Ghi chú (vd: tên khách)">
+    <input id="newDays" type="number" placeholder="Số ngày hạn dùng (để trống = vô hạn)" style="width:220px">
+    <button onclick="createKey()">+ Tạo key mới</button>
+    <button onclick="load()">Tải lại danh sách</button>
+  </div>
+  <table>
+    <thead><tr><th>Key</th><th>Ghi chú</th><th>Máy</th><th>Hạn dùng</th><th>Trạng thái</th><th>Hành động</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<script>
+let PW = '';
+function login() {
+  PW = document.getElementById('pw').value;
+  document.getElementById('app').style.display = 'block';
+  load();
+}
+async function call(action, body, method) {
+  const opts = { method: method || 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-password': PW } };
+  if (method !== 'GET') opts.body = JSON.stringify({ action, ...body });
+  const url = method === 'GET' ? `/api/admin-keys?action=${action}` : '/api/admin-keys';
+  const r = await fetch(url, opts);
+  return r.json();
+}
+async function load() {
+  const r = await call('list', null, 'GET');
+  if (!r.ok) { alert(r.reason || 'Sai mật khẩu'); return; }
+  const tb = document.getElementById('tbody');
+  tb.innerHTML = '';
+  for (const it of r.items) {
+    const tr = document.createElement('tr');
+    const exp = it.expires_at ? new Date(it.expires_at).toLocaleDateString('vi-VN') : 'Vô hạn';
+    const status = it.revoked ? '<span class="tag bad">Đã khoá</span>' : '<span class="tag ok">Đang hoạt động</span>';
+    tr.innerHTML = `
+      <td><code>${it.key}</code></td>
+      <td>${it.label || ''}</td>
+      <td style="max-width:160px;word-break:break-all;font-size:11px">${it.device || '(chưa kích hoạt)'}</td>
+      <td>${exp}</td>
+      <td>${status}</td>
+      <td>
+        <button onclick="toggleRevoke('${it.id}', ${!it.revoked})">${it.revoked ? 'Mở khoá' : 'Khoá'}</button>
+        <button onclick="resetDevice('${it.id}')">Gỡ máy</button>
+        <button onclick="setExpiry('${it.id}')">Đổi hạn</button>
+        <button onclick="delKey('${it.id}')">Xoá</button>
+      </td>`;
+    tb.appendChild(tr);
+  }
+}
+async function createKey() {
+  const label = document.getElementById('newLabel').value;
+  const days = document.getElementById('newDays').value;
+  const r = await call('create', { label, days: days || null });
+  if (!r.ok) return alert(r.reason);
+  alert('Key mới: ' + r.item.key);
+  load();
+}
+async function toggleRevoke(id, revoked) { await call('revoke', { id, revoked }); load(); }
+async function resetDevice(id) { if (confirm('Gỡ máy đã gán cho key này?')) { await call('reset-device', { id }); load(); } }
+async function setExpiry(id) {
+  const days = prompt('Số ngày kể từ hôm nay (để trống = vô hạn):');
+  if (days === null) return;
+  await call('set-expiry', { id, days: days || null }); load();
+}
+async function delKey(id) { if (confirm('Xoá hẳn key này?')) { await call('delete', { id }); load(); } }
+</script>
+</body>
+</html>
